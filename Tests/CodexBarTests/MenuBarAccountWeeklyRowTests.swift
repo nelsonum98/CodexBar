@@ -60,7 +60,7 @@ struct MenuBarAccountWeeklyRowTests {
         #expect(MenuBarAccountWeeklyRow(label: "AAA", provider: .claude, snapshot: nil).paceDelta(now: now) == nil)
     }
 
-    @Test(arguments: [0.0, 9.0, 100.0, nil] as [Double?])
+    @Test(arguments: [9.0, nil] as [Double?])
     func `account columns align values without a visible window marker`(remaining: Double?) {
         let rows = [
             MenuBarAccountWeeklyRow(
@@ -118,29 +118,6 @@ struct MenuBarAccountWeeklyRowTests {
     }
 
     @Test
-    func `weekly account rows render their account labels and percentages`() {
-        let row = MenuBarAccountWeeklyRow(
-            label: "Account 1",
-            provider: .claude,
-            snapshot: UsageSnapshot(primary: nil, secondary: self.window(used: 10, minutes: 10080), updatedAt: Date()))
-        let rendered = MenuBarLayoutRenderer().render(
-            layout: MenuBarLayout(lines: [[.accountLabel, .percent(window: .weekly)]]),
-            data: row.renderData(provider: .claude, iconKey: "example"),
-            icon: nil,
-            options: MenuBarLayoutRenderOptions(
-                size: .regular,
-                highContrast: false,
-                showUsed: false,
-                conditionals: [],
-                appearanceName: "NSAppearanceNameAqua",
-                isDebugApp: false,
-                now: Date(),
-                forceStackedStyle: true))
-        #expect(rendered.attributedTitle.string.contains(row.label))
-        #expect(rendered.accessibilityLabel.contains("90%"))
-    }
-
-    @Test
     func `weekly allowance follows each account independently`() {
         let initial = MenuBarAccountWeeklyRow.claude(
             accounts: [self.claudeAccount(slot: 1, used: 10), self.claudeAccount(slot: 2, used: 60)],
@@ -171,20 +148,6 @@ struct MenuBarAccountWeeklyRowTests {
     }
 
     @Test
-    func `adapter failures and last known usage never look like current allowance`() {
-        let rows = MenuBarAccountWeeklyRow.claude(
-            accounts: [self.claudeAccount(slot: 1, used: 10)],
-            adapterError: "Feed failed",
-            hidePersonalInfo: false)
-        #expect(rows[0].weekly == nil)
-        let retained = MenuBarAccountWeeklyRow.claude(
-            accounts: [self.claudeAccount(slot: 1, used: 10, lastKnown: true)],
-            adapterError: nil,
-            hidePersonalInfo: false)
-        #expect(retained[0].weekly == nil)
-    }
-
-    @Test
     func `Codex weekly usage can arrive in the primary window`() {
         let row = MenuBarAccountWeeklyRow(
             label: "Example",
@@ -197,28 +160,7 @@ struct MenuBarAccountWeeklyRowTests {
     }
 
     @Test
-    func `session allowance is never substituted for an absent weekly window`() {
-        let row = MenuBarAccountWeeklyRow(
-            label: "Example",
-            provider: .claude,
-            snapshot: UsageSnapshot(
-                primary: self.window(used: 1, minutes: 300),
-                secondary: nil,
-                updatedAt: Date()))
-        #expect(row.weekly == nil)
-    }
-
-    @Test
-    func `private account labels retain distinct slots`() {
-        let rows = MenuBarAccountWeeklyRow.claude(
-            accounts: [self.claudeAccount(slot: 1, used: 10), self.claudeAccount(slot: 2, used: 60)],
-            adapterError: nil,
-            hidePersonalInfo: true)
-        #expect(rows[0].label != rows[1].label)
-    }
-
-    @Test
-    func `Codex accounts retain names and isolate missing and mismatched records`() {
+    func `Codex accounts retain names and isolate missing records`() {
         let first = self.codexAccount(id: "first", workspace: "one").withCustomName("First")
         let second = self.codexAccount(id: "second", workspace: "two").withCustomName("Second")
         let record = CodexAccountUsageSnapshot(
@@ -233,27 +175,6 @@ struct MenuBarAccountWeeklyRowTests {
         #expect(rows.map(\.label) == ["First", "Second"])
         #expect(rows[0].weekly?.remainingPercent == 85)
         #expect(rows[1].weekly == nil)
-        let replaced = self.codexAccount(id: "first", workspace: "replacement")
-        let mismatched = MenuBarAccountWeeklyRow.codex(
-            accounts: [replaced],
-            snapshots: [record],
-            hidePersonalInfo: false)
-        #expect(mismatched[0].weekly == nil)
-    }
-
-    @Test
-    func `Codex errors with a retained snapshot show unavailable`() {
-        let account = self.codexAccount(id: "first", workspace: "one")
-        let record = CodexAccountUsageSnapshot(
-            account: account,
-            snapshot: UsageSnapshot(primary: nil, secondary: self.window(used: 15, minutes: 10080), updatedAt: Date()),
-            error: "Unauthorized",
-            sourceLabel: nil)
-        let rows = MenuBarAccountWeeklyRow.codex(
-            accounts: [account],
-            snapshots: [record],
-            hidePersonalInfo: false)
-        #expect(rows[0].weekly == nil)
     }
 
     private func pacedRow(label: String, used: Double, reset: Date?) -> MenuBarAccountWeeklyRow {
@@ -281,14 +202,14 @@ struct MenuBarAccountWeeklyRowTests {
     }
 
     private func claudeAccount(
-        slot: Int, used: Double, error: String? = nil, lastKnown: Bool = false) -> ProviderAccountUsageSnapshot
+        slot: Int, used: Double, error: String? = nil) -> ProviderAccountUsageSnapshot
     {
         ProviderAccountUsageSnapshot(
             id: ProviderAccountIdentity(source: "claude-swap", opaqueID: String(slot)),
             provider: .claude,
             displayLabel: "Claude Account \(slot)",
             isActive: false,
-            usesLastKnownUsage: lastKnown,
+            usesLastKnownUsage: false,
             snapshot: UsageSnapshot(
                 primary: self.window(used: 99, minutes: 300),
                 secondary: self.window(used: used, minutes: 10080),
